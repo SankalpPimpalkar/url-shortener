@@ -1350,6 +1350,18 @@ wheels = [
 ]
 
 [[package]]
+name = "timescaledb"
+version = "0.2.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "sqlmodel" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e6/2a/97bc83069217e2f868ae1af8c1fc843e297516b4976a0fc16971e58f23f2/timescaledb-0.2.1.tar.gz", hash = "sha256:c7feffe84f9fb372f52c279e23cd4a819e6ac8e0749ea2c4049217da35d14171", size = 177767, upload-time = "2026-06-26T20:11:12.558Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ba/17/700dcaa3e88783eac9221cf4f109bae629c312f84e1faa929be20e1ec895/timescaledb-0.2.1-py3-none-any.whl", hash = "sha256:129fc97f39fecd995fa4925ea3b6116dea40429fedc9502df43c923fcb246e6a", size = 66056, upload-time = "2026-06-26T20:11:11.119Z" },
+]
+
+[[package]]
 name = "truststore"
 version = "0.10.5"
 source = { registry = "https://pypi.org/simple" }
@@ -1414,6 +1426,7 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "redis" },
     { name = "sqlmodel" },
+    { name = "timescaledb" },
 ]
 
 [package.metadata]
@@ -1423,6 +1436,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.16.4" },
     { name = "redis", specifier = ">=8.2.0" },
     { name = "sqlmodel", specifier = ">=0.0.50" },
+    { name = "timescaledb", specifier = ">=0.2.1" },
 ]
 
 [[package]]

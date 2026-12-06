@@ -2,7 +2,8 @@ from src.core.hashing import generate_id
 from sqlalchemy.exc import IntegrityError
 from src.links.models import Link
 from sqlmodel import Session, select
-from src.database import RedisDep
+from src.database import RedisDep, cache_set, cache_get
+from starlette.concurrency import run_in_threadpool
 from src.config import CONFIG
 
 
@@ -44,5 +45,18 @@ def create_link(longUrl: str, session: Session) -> Link:
     raise RuntimeError("Could not generate a unique short_id")
 
 
-def get_link(short_id: str, session: Session) -> Link | None:
-    return session.get(Link, short_id)
+# def get_link(short_id: str, session: Session) -> Link | None:
+#     return session.get(Link, short_id)
+
+
+async def get_link(short_id: str, session: Session, redis: RedisDep) -> Link | None:
+    key = f"link:{short_id}"
+    longUrl = await cache_get(redis, key)
+
+    if not longUrl:
+        link = await run_in_threadpool(get_link, short_id, session)
+        if not link:
+            return None
+        longUrl = link.longUrl
+    await cache_set(redis, key, longUrl)
+    return longUrl

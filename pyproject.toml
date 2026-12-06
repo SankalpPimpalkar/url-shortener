@@ -10,4 +10,5 @@ dependencies = [
     "pydantic-settings>=2.16.4",
     "redis>=8.2.0",
     "sqlmodel>=0.0.50",
+    "timescaledb>=0.2.1",
 ]

@@ -7,17 +7,18 @@ services:
     env_file:
       - .env
     environment:
-      POSTGRES_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      POSTGRES_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db_service:5432/${POSTGRES_DB}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
     ports:
       - "${APP_PORT:-8000}:8000"
     depends_on:
-      postgres:
+      db_service:
         condition: service_healthy
       redis:
         condition: service_healthy
     # Development override with auto-reload; remove for production
     command: ["fastapi", "dev", "src/main.py", "--host", "0.0.0.0", "--port", "8000"]
+    restart: unless-stopped
     develop:
       watch:
         - action: sync
@@ -28,37 +29,58 @@ services:
         - action: rebuild
           path: uv.lock
 
-  postgres:
-    image: postgres:15.20-alpine3.24
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: url-shortener:v1
+    env_file:
+      - .env
+    environment:
+      POSTGRES_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db_service:5432/${POSTGRES_DB}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+    command: ["python", "-m", "src.analytics.worker"]
+    restart: unless-stopped
+    depends_on:
+      db_service:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./src
+          target: /code/src
+        - action: rebuild
+          path: pyproject.toml
+        - action: rebuild
+          path: uv.lock
+
+  db_service:
+    image: timescale/timescaledb:latest-pg17
     container_name: my-postgres
     restart: always
     env_file:
       - .env
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
-    expose:
-      - 5432
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - timescaledb_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 5
       start_period: 30s
-  
+
   redis:
     image: redis:alpine3.22
     container_name: my-redis
     restart: always
     environment:
       REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
-    env_file:
-      - .env
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
-    expose:
-      - 6379
     command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD}"]
     volumes:
       - redis_data:/data
@@ -67,8 +89,9 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
   redisinsight:
-    image: redis/redisinsight:latest
+    image: redis/redisinsight:latest   
     container_name: my-redisinsight
     restart: unless-stopped
     ports:
@@ -80,6 +103,6 @@ services:
         condition: service_healthy
 
 volumes:
-  pgdata:
   redis_data:
+  timescaledb_data:
   redisinsight_data:

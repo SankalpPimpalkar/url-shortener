@@ -7,7 +7,9 @@ router = APIRouter()
 
 
 @router.post("/shorten", response_model=LinkResponse)
-async def create_shorturl(payload: LinkCreate, session: SessionDep, req: Request, redis: RedisDep):
+async def create_shorturl(
+    payload: LinkCreate, session: SessionDep, req: Request, redis: RedisDep
+):
     baseUrl = str(req.base_url)
     longUrl = str(payload.longUrl).rstrip("/")
 
@@ -15,7 +17,7 @@ async def create_shorturl(payload: LinkCreate, session: SessionDep, req: Request
         raise ValueError("URL is too long")
 
     link = create_link(longUrl, session)
-    key = link.short_id
+    key = f"link:{link.short_id}"
     res = LinkResponse(
         short_id=link.short_id,
         shortUrl=f"{baseUrl}{link.short_id}",
