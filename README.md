@@ -17,7 +17,7 @@ A URL shortening service built with FastAPI, PostgreSQL, Redis and TimescaleDB. 
   - [8. Analytics Worker (`src/analytics/worker.py`)](#8-analytics-worker-srcanalyticsworkerpy)
   - [9. Configuration (`src/config.py`)](#9-configuration-srcconfigpy)
 - [Project Structure](#project-structure)
-- [Installation & Setup](#installation--setup)
+- [Installation &amp; Setup](#installation--setup)
   - [Prerequisites](#prerequisites)
   - [Clone and Configure](#clone-and-configure)
   - [Run with Docker Compose](#run-with-docker-compose)
@@ -27,7 +27,7 @@ A URL shortening service built with FastAPI, PostgreSQL, Redis and TimescaleDB. 
   - [Follow a Short URL](#follow-a-short-url)
   - [Generate an ID in Python](#generate-an-id-in-python)
 - [How It Works](#how-it-works)
-- [Project Roadmap & Commit History](#project-roadmap--commit-history)
+- [Project Roadmap &amp; Commit History](#project-roadmap--commit-history)
   - [Commit History](#commit-history)
   - [Roadmap](#roadmap)
 
@@ -66,11 +66,11 @@ Short links must be cheap to create, fast to resolve, and must not collide. Clic
 
 ### 1. ID Generation (`src/core/hashing.py`)
 
-| Name | Implementation | Behavior |
-|------|----------------|----------|
-| `ALPHABET` | `string.digits + string.ascii_letters` | 62 character set |
-| `encode_base62(n, length=7)` | repeated `divmod(n, 62)` | Fixed-length Base62 string, most significant digit first |
-| `generate_id(longUrl, salt=0, length=7)` | SHA-256 of `f"{longUrl}{salt}"` modulo $62^{length}$ | Deterministic ID per URL and salt |
+| Name                                       | Implementation                                           | Behavior                                                 |
+| ------------------------------------------ | -------------------------------------------------------- | -------------------------------------------------------- |
+| `ALPHABET`                               | `string.digits + string.ascii_letters`                 | 62 character set                                         |
+| `encode_base62(n, length=7)`             | repeated `divmod(n, 62)`                               | Fixed-length Base62 string, most significant digit first |
+| `generate_id(longUrl, salt=0, length=7)` | SHA-256 of `f"{longUrl}{salt}"` modulo $62^{length}$ | Deterministic ID per URL and salt                        |
 
 ```python
 def generate_id(longUrl, salt=0, length=7):
@@ -104,8 +104,8 @@ The `Link` model (`src/links/models.py`) has `short_id` (primary key, max 8), `l
 
 ### 3. Link Routes (`src/links/routing.py`)
 
-| Name | Implementation | Behavior |
-|------|----------------|----------|
+| Name                           | Implementation      | Behavior                                                                               |
+| ------------------------------ | ------------------- | -------------------------------------------------------------------------------------- |
 | `POST /api/v1/links/shorten` | `create_shorturl` | Calls `create_link`, caches the mapping with `cache_set`, returns `LinkResponse` |
 
 ```python
@@ -119,9 +119,9 @@ async def create_shorturl(
 
 Creates the `FastAPI` app with a lifespan that runs `init_db()` and `init_redis(app)`, and closes Redis on shutdown. Mounts the link router under `/api/v1/links` and defines the redirect route. The click event is enqueued as a background task so it runs after the response is prepared.
 
-| Name | Implementation | Behavior |
-|------|----------------|----------|
-| `GET /{short_id}` | `redirect` | 404 on invalid format or unknown ID, otherwise 302 to the long URL |
+| Name                | Implementation | Behavior                                                           |
+| ------------------- | -------------- | ------------------------------------------------------------------ |
+| `GET /{short_id}` | `redirect`   | 404 on invalid format or unknown ID, otherwise 302 to the long URL |
 
 ```python
 longUrl = await get_link(short_id, session, redis)
@@ -133,14 +133,14 @@ return RedirectResponse(url=longUrl, status_code=status.HTTP_302_FOUND)
 
 ### 5. Database and Cache (`src/database.py`)
 
-| Name | Implementation | Behavior |
-|------|----------------|----------|
-| `engine` | `create_engine(CONFIG.POSTGRES_URL, pool_pre_ping=True)` | Shared SQLAlchemy engine |
-| `init_db` | `SQLModel.metadata.create_all` | Creates tables at startup |
-| `get_session` / `SessionDep` | FastAPI dependency | Session per request |
-| `init_redis` / `close_redis` | `redis.asyncio.from_url` | Pool of 50 connections, 2 s timeouts, ping on startup |
-| `cache_get` | `redis.get` | Returns `None` on `RedisError` |
-| `cache_set` | `redis.set(key, value, ex=ttl)` | Default `ttl=3600` seconds, ignores `RedisError` |
+| Name                             | Implementation                                             | Behavior                                              |
+| -------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------- |
+| `engine`                       | `create_engine(CONFIG.POSTGRES_URL, pool_pre_ping=True)` | Shared SQLAlchemy engine                              |
+| `init_db`                      | `SQLModel.metadata.create_all`                           | Creates tables at startup                             |
+| `get_session` / `SessionDep` | FastAPI dependency                                         | Session per request                                   |
+| `init_redis` / `close_redis` | `redis.asyncio.from_url`                                 | Pool of 50 connections, 2 s timeouts, ping on startup |
+| `cache_get`                    | `redis.get`                                              | Returns `None` on `RedisError`                    |
+| `cache_set`                    | `redis.set(key, value, ex=ttl)`                          | Default `ttl=3600` seconds, ignores `RedisError`  |
 
 ```python
 async def cache_set(redis: Redis, key: str, value: str, ttl: int = 3600):
@@ -167,22 +167,22 @@ await redis.xadd(
 
 `Event` is a `TimescaleModel` mapped to the `events` table with composite primary key (`ts`, `stream_id`) and an index on `short_id`.
 
-| Setting | Value |
-|---------|-------|
-| `__time_column__` | `ts` |
-| `__chunk_time_interval__` | `INTERVAL 1 day` |
-| `__drop_after__` | `INTERVAL 3 months` |
+| Setting                     | Value                 |
+| --------------------------- | --------------------- |
+| `__time_column__`         | `ts`                |
+| `__chunk_time_interval__` | `INTERVAL 1 day`    |
+| `__drop_after__`          | `INTERVAL 3 months` |
 
 ### 8. Analytics Worker (`src/analytics/worker.py`)
 
 Runs as `python -m src.analytics.worker`. Creates the consumer group `click_writers` on stream `clicks`, then loops: reclaim entries idle for 60 s with `XAUTOCLAIM`, read up to 500 new entries with `XREADGROUP` (5 s block), insert rows with `ON CONFLICT DO NOTHING`, then `XACK`. On a DB error the entries are not acknowledged and are retried. Malformed payloads are skipped and acknowledged.
 
-| Function | Behavior |
-|----------|----------|
+| Function   | Behavior                                         |
+| ---------- | ------------------------------------------------ |
 | `to_row` | Converts a stream entry to an `Event` row dict |
-| `write` | Bulk insert in a session |
-| `handle` | Parse, write in a thread, ack |
-| `main` | Group setup and consume loop |
+| `write`  | Bulk insert in a session                         |
+| `handle` | Parse, write in a thread, ack                    |
+| `main`   | Group setup and consume loop                     |
 
 ```python
 s.execute(insert(Event).values(rows).on_conflict_do_nothing())
@@ -192,14 +192,14 @@ s.execute(insert(Event).values(rows).on_conflict_do_nothing())
 
 `Settings` (pydantic-settings) exposes the module-level `CONFIG`.
 
-| Variable | Default | Purpose |
-|----------|---------|---------|
-| `APP_PORT` | `8000` | App port |
-| `MAX_URL_GENERATION_ATTEMPTS` | `3` | Salt retries |
-| `REDIS_QUEUE_SIZE` | `1000000` | Approximate stream max length |
-| `POSTGRES_URL` | required | SQLAlchemy URL |
-| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT` | required | Database settings |
-| `REDIS_PASSWORD`, `REDIS_URL` | required | Redis settings |
+| Variable                                                                     | Default     | Purpose                       |
+| ---------------------------------------------------------------------------- | ----------- | ----------------------------- |
+| `APP_PORT`                                                                 | `8000`    | App port                      |
+| `MAX_URL_GENERATION_ATTEMPTS`                                              | `3`       | Salt retries                  |
+| `REDIS_QUEUE_SIZE`                                                         | `1000000` | Approximate stream max length |
+| `POSTGRES_URL`                                                             | required    | SQLAlchemy URL                |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT` | required    | Database settings             |
+| `REDIS_PASSWORD`, `REDIS_URL`                                            | required    | Redis settings                |
 
 ## Project Structure
 
@@ -248,11 +248,11 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 ### Clone and Configure
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/SankalpPimpalkar/url-shortener
 cd url-shortener
 ```
 
-Create a `.env` file in the project root (it is not tracked). Variables read by `src/config.py` and `docker-compose.yml`:
+Create a `.env` file in the project root. Variables read by `src/config.py` and `docker-compose.yml`:
 
 ```bash
 POSTGRES_USER=<user>
@@ -319,19 +319,14 @@ print(generate_id("https://example.com", salt=1))
    ```python
    short_id = generate_id(longUrl, salt)
    ```
-
 2. **Resolve collisions.** An existing row with the same long URL is returned; a different long URL triggers the next salt.
-
 3. **Insert and cache.** The row is committed, then the mapping is cached.
 
    ```python
    await cache_set(redis, f"link:{link.short_id}", longUrl)
    ```
-
 4. **Redirect.** `get_link` checks Redis first, falls back to PostgreSQL, and the route returns a 302.
-
 5. **Enqueue the click.** A background task appends the event to the `clicks` stream.
-
 6. **Persist the click.** The worker reads batches from the consumer group, inserts into the `events` hypertable, and acknowledges entries.
 
    ```python
@@ -343,15 +338,16 @@ print(generate_id("https://example.com", salt=1))
 ### Commit History
 
 1. **Project setup** `83a5773`
+
    - FastAPI app skeleton, config, Postgres and Redis connections
    - Dockerfile, Docker Compose, uv dependencies
-
 2. **URL shortening** `9bbb3f9`
+
    - Base62 hashing with salt retries
    - `Link` model, schemas, `POST /shorten`, redirect route
    - Redis caching and TimescaleDB image in Compose
-
 3. **Analytics tracking** `c8e1ecd`
+
    - Click events via Redis Stream
    - `Event` hypertable model and stream worker
 
@@ -360,5 +356,3 @@ print(generate_id("https://example.com", salt=1))
 - API key based authentication and authorization for integration into internal systems
 - Dashboard UI for analytics
 - Complete the analytics feature (currently in development)
-</Content>
-</invoke>
