@@ -3,6 +3,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     APP_PORT: int = 8000
+    MAX_URL_GENERATION_ATTEMPTS: int = 3
     
     POSTGRES_URL: str
     POSTGRES_USER: str

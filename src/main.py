@@ -1,31 +1,56 @@
-from src.database import close_redis, init_db, init_redis, RedisDep
+from src.database import (
+    close_redis,
+    init_db,
+    init_redis,
+    RedisDep,
+    SessionDep,
+    cache_get,
+    cache_set,
+)
+from src.links.routing import router as link_router
+from src.links.service import get_link
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, status
+from fastapi.responses import RedirectResponse
+from starlette.concurrency import run_in_threadpool
+import re
+
+SHORT_ID_RE = re.compile(r"^[0-9a-zA-Z]{7,8}$")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
     await init_redis(app)
-    yield
-    await close_redis(app)
+    try:
+        yield
+    finally:
+        await close_redis(app)
 
 
 app = FastAPI(lifespan=lifespan)
 
-
-@app.get("/")
-def read_root():
-    return {"Hello": "World"}
+# Routes
+app.include_router(link_router, prefix="/api/v1/links")
 
 
-@app.post("/items/{key}")
-async def set_item(key: str, value: str, redis: RedisDep):
-    await redis.set(key, value, ex=60)
-    return {"key": key, "value": value}
+@app.get("/{short_id}")
+async def redirect(short_id: str, session: SessionDep, redis: RedisDep):
+    if not SHORT_ID_RE.fullmatch(short_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Invalid link"
+        )
 
+    key = short_id
+    longUrl = await cache_get(redis, key)
 
-@app.get("/items/{key}")
-async def get_item(key: str, redis: RedisDep):
-    val = await redis.get(key)
-    return {"key": key, "value": val}
+    if not longUrl:
+        link = await run_in_threadpool(get_link, short_id, session)
+        if not link:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Invalid link"
+            )
+        longUrl = link.longUrl
+    await cache_set(redis, key, longUrl)
+
+    return RedirectResponse(url=longUrl, status_code=status.HTTP_302_FOUND)

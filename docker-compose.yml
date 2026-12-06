@@ -36,6 +36,8 @@ services:
       - .env
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    expose:
+      - 5432
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -51,8 +53,12 @@ services:
     restart: always
     environment:
       REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+    env_file:
+      - .env
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    expose:
+      - 6379
     command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD}"]
     volumes:
       - redis_data:/data
@@ -61,7 +67,19 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+  redisinsight:
+    image: redis/redisinsight:latest
+    container_name: my-redisinsight
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5540:5540"
+    volumes:
+      - redisinsight_data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
 
 volumes:
   pgdata:
   redis_data:
+  redisinsight_data:
