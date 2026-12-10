@@ -6,6 +6,7 @@ from src.database import (
     SessionDep,
 )
 from src.links.routing import router as link_router
+from src.analytics.routing import router as analytic_router
 from src.links.service import get_link
 from src.analytics.service import create_event
 from contextlib import asynccontextmanager
@@ -30,6 +31,7 @@ app = FastAPI(lifespan=lifespan)
 
 # Routes
 app.include_router(link_router, prefix="/api/v1/links")
+app.include_router(analytic_router, prefix="/api/v1/analytics")
 
 
 @app.get("/{short_id}")
