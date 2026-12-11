@@ -47,12 +47,12 @@ async def redirect(
             status_code=status.HTTP_404_NOT_FOUND, detail="Invalid link"
         )
     longUrl = await get_link(short_id, session, redis)
-    bg.add_task(create_event, short_id, redis, req)
     if not longUrl:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Invalid link"
         )
-    return RedirectResponse(url=longUrl, status_code=status.HTTP_302_FOUND)
+    bg.add_task(create_event, short_id, redis, req)
+    return RedirectResponse(url=longUrl, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
 
 
 # @app.get("/{short_id}")

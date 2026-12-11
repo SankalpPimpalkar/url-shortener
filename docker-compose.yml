@@ -17,7 +17,8 @@ services:
       redis:
         condition: service_healthy
     # Development override with auto-reload; remove for production
-    command: ["fastapi", "dev", "src/main.py", "--host", "0.0.0.0", "--port", "8000"]
+    # command: ["fastapi", "run", "src/main.py", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
+    command: ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4", "--no-access-log"]
     restart: unless-stopped
     develop:
       watch:

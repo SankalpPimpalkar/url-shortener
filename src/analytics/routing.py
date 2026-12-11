@@ -10,7 +10,7 @@ router = APIRouter()
 @router.get("/{short_id}", response_model=AnalyticsResponse)
 async def analytics(
     short_id: str,
-    duration: Granularity = Granularity.day,
+    duration: Granularity = Granularity.DAY,
     start: datetime | None = None,
     end: datetime | None = None,
     session: SessionDep = ...,

@@ -54,7 +54,7 @@ async def get_link(short_id: str, session: Session, redis: RedisDep) -> Link | N
     longUrl = await cache_get(redis, key)
 
     if not longUrl:
-        link = await run_in_threadpool(get_link, short_id, session)
+        link = await run_in_threadpool(get_link, short_id, session, redis)
         if not link:
             return None
         longUrl = link.longUrl
