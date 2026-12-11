@@ -2,6 +2,16 @@
 
 A URL shortening service built with FastAPI, PostgreSQL, Redis and TimescaleDB. It converts long URLs into 7 character Base62 short IDs derived from a salted SHA-256 hash, redirects short URLs with HTTP 302, caches lookups in Redis, and records click events through a Redis Stream consumed by a separate worker that writes to a TimescaleDB hypertable. Core ideas: deterministic ID generation with salt-based collision retries, a read-through cache, and asynchronous event ingestion so redirects are not blocked by analytics writes. Analytics is still in development.
 
+**Load test summary** (Locust, 5 min, single-node Docker Compose, details in [Load Test Results](#load-test-results)):
+
+| Metric | Result |
+|--------|--------|
+| Total requests | 440,987 with 0 failures |
+| Sustained throughput | 1,469.96 req/s (99:1 read to write) |
+| Redirect latency (`GET /[short_id]`) | p50 9 ms, p95 32 ms, p99 67 ms |
+| Create latency (`POST /api/v1/links/shorten`) | p50 13 ms, p95 36 ms, p99 72 ms |
+| Click pipeline | 1,434.35 events/s ingested, 6 pending, 99.997% drain efficiency |
+
 ## Table of Contents
 
 - [Project Overview](#project-overview)
@@ -17,7 +27,7 @@ A URL shortening service built with FastAPI, PostgreSQL, Redis and TimescaleDB. 
   - [8. Analytics Worker (`src/analytics/worker.py`)](#8-analytics-worker-srcanalyticsworkerpy)
   - [9. Configuration (`src/config.py`)](#9-configuration-srcconfigpy)
 - [Project Structure](#project-structure)
-- [Installation &amp; Setup](#installation--setup)
+- [Installation & Setup](#installation--setup)
   - [Prerequisites](#prerequisites)
   - [Clone and Configure](#clone-and-configure)
   - [Run with Docker Compose](#run-with-docker-compose)
@@ -27,7 +37,14 @@ A URL shortening service built with FastAPI, PostgreSQL, Redis and TimescaleDB. 
   - [Follow a Short URL](#follow-a-short-url)
   - [Generate an ID in Python](#generate-an-id-in-python)
 - [How It Works](#how-it-works)
-- [Project Roadmap &amp; Commit History](#project-roadmap--commit-history)
+- [Load Test Results](#load-test-results)
+  - [Capacity Targets](#capacity-targets)
+  - [Test Setup](#test-setup)
+  - [HTTP Performance](#http-performance)
+  - [Async Pipeline Health](#async-pipeline-health)
+  - [Horizontal Scaling Projection](#horizontal-scaling-projection)
+  - [Resource Footprint](#resource-footprint)
+- [Project Roadmap & Commit History](#project-roadmap--commit-history)
   - [Commit History](#commit-history)
   - [Roadmap](#roadmap)
 
@@ -332,6 +349,90 @@ print(generate_id("https://example.com", salt=1))
    ```python
    resp = await redis.xreadgroup(GROUP, CONSUMER, {STREAM: ">"}, count=500, block=5000)
    ```
+
+## Load Test Results
+
+Measured with Locust on a single node. The production figures are projections, not measurements.
+
+### Capacity Targets
+
+| Metric | Value |
+|--------|-------|
+| MAU | 100,000,000 |
+| DAU | 50,000,000 (DAU/MAU 0.5) |
+| Read to write ratio | 100:1 |
+| Short ID length | 7 characters |
+| Keyspace | 3.52 trillion ($62^7$) |
+| Target write QPS | 1,000 |
+| Target read QPS | 100,000 |
+| Target total QPS | 101,000 |
+
+### Test Setup
+
+| Item | Value |
+|------|-------|
+| Tool | Locust |
+| Duration | 300 s (5 min) |
+| Environment | Single-node Docker Compose |
+| App server | FastAPI + Uvicorn (4 workers, `--no-access-log`) |
+| Cache and stream | Redis 7 (Alpine, AOF enabled) |
+| Async worker | Redis Streams consumer (`XREADGROUP`, batch size 500, `ON CONFLICT DO NOTHING`) |
+| Database | TimescaleDB (PostgreSQL 17) |
+| Configured read:write | 100:1 |
+| Actual read:write | 99.3:1 |
+
+### HTTP Performance
+
+- Total requests: 440,987
+- Sustained throughput: 1,469.96 req/s
+- Failures: 0 (0.0% error rate)
+
+| Endpoint | Requests | RPS | Traffic share | Errors |
+|----------|----------|-----|---------------|--------|
+| `GET /[short_id]` (redirect) | 436,591 | 1,455.3 | 99.0% | 0.0% |
+| `POST /api/v1/links/shorten` | 4,396 | 14.65 | 1.0% | 0.0% |
+
+Latency in milliseconds:
+
+| Endpoint | p50 | p66 | p75 | p80 | p90 | p95 | p98 | p99 | p99.9 | max |
+|----------|-----|-----|-----|-----|-----|-----|-----|-----|-------|-----|
+| `GET /[short_id]` | 9 | 13 | 16 | 18 | 25 | 32 | 49 | 67 | 150 | 387 |
+| `POST /api/v1/links/shorten` | 13 | 17 | 20 | 22 | 29 | 36 | 57 | 72 | 190 | 340 |
+| Aggregated | 9 | 13 | 16 | 19 | 25 | 32 | 49 | 67 | 150 | 387 |
+
+### Async Pipeline Health
+
+| Metric | Value |
+|--------|-------|
+| Stream | `clicks` |
+| Consumer group | `click_writers` |
+| Active consumers | 1 |
+| Entries read by worker | 430,305 |
+| Sustained ingestion rate | 1,434.35 events/s |
+| Pending (unacked) | 6 |
+| Consumer lag | 6 |
+| Drain efficiency | 99.997% |
+
+### Horizontal Scaling Projection
+
+| Metric | Value |
+|--------|-------|
+| Single-node read RPS | 1,455.3 |
+| Target production read QPS | 100,000 |
+| Estimated stateless nodes | 69 |
+
+The estimate assumes linear scaling behind a load balancer with a shared Redis cluster and TimescaleDB. It was not measured.
+
+### Resource Footprint
+
+Memory limit per container: 7.748 GiB.
+
+| Container | Memory | Mem % | Net I/O | Block I/O | PIDs |
+|-----------|--------|-------|---------|-----------|------|
+| `url-shortener-app-1` | 335.1 MiB | 4.22 | 234MB / 355MB | n/a | 160 |
+| `my-postgres` | 235.3 MiB | 2.97 | 87.5MB / 26.5MB | 0B / 1.05GB | 22 |
+| `my-redis` | 83.26 MiB | 1.05 | 293MB / 208MB | 1.22MB / 337MB | 6 |
+| `url-shortener-worker-1` | 82.33 MiB | 1.04 | 116MB / 120MB | 0B / 19.9MB | 2 |
 
 ## Project Roadmap & Commit History
 
