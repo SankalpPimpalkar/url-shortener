@@ -45,8 +45,8 @@ def create_link(longUrl: str, session: Session) -> Link:
     raise RuntimeError("Could not generate a unique short_id")
 
 
-# def get_link(short_id: str, session: Session) -> Link | None:
-#     return session.get(Link, short_id)
+def get_link_from_db(short_id: str, session: Session) -> Link | None:
+    return session.get(Link, short_id)
 
 
 async def get_link(short_id: str, session: Session, redis: RedisDep) -> Link | None:
@@ -54,7 +54,7 @@ async def get_link(short_id: str, session: Session, redis: RedisDep) -> Link | N
     longUrl = await cache_get(redis, key)
 
     if not longUrl:
-        link = await run_in_threadpool(get_link, short_id, session, redis)
+        link = await run_in_threadpool(get_link_from_db, short_id, session)
         if not link:
             return None
         longUrl = link.longUrl

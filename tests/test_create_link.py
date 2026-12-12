@@ -1,4 +1,4 @@
-def test_create_shortlink(client, fake_redis):
+def test_create_link(client, fake_redis):
     long_url = "https://example.com/some/long/path"
 
     res = client.post("/api/v1/links/shorten", json={"longUrl": long_url})
