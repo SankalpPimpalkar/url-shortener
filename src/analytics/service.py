@@ -73,9 +73,10 @@ async def read_events(
     if end:
         q = q.where(Event.ts < end)
 
-    rows: List[Event] = (await session.exec(q)).all()
-    data = [AnalyticsPoint(bucket, os, count) for bucket, os, count in rows]
+    res = await session.exec(q)
+    rows: List[Event] = res.all()
+    data = [AnalyticsPoint(bucket=bucket, os=os, count=count) for bucket, os, count in rows]
 
     return AnalyticsResponse(
-        short_id, granularity=duration, total=sum(p.count for p in data), data=data
+        short_id=short_id, granularity=duration, total=sum(p.count for p in data), data=data
     )
