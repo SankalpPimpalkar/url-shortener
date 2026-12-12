@@ -52,26 +52,4 @@ async def redirect(
             status_code=status.HTTP_404_NOT_FOUND, detail="Invalid link"
         )
     bg.add_task(create_event, short_id, redis, req)
-    return RedirectResponse(url=longUrl, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
-
-
-# @app.get("/{short_id}")
-# async def redirect(short_id: str, session: SessionDep, redis: RedisDep):
-#     if not SHORT_ID_RE.fullmatch(short_id):
-#         raise HTTPException(
-#             status_code=status.HTTP_404_NOT_FOUND, detail="Invalid link"
-#         )
-
-#     key = short_id
-#     longUrl = await cache_get(redis, key)
-
-#     if not longUrl:
-#         link = await run_in_threadpool(get_link, short_id, session)
-#         if not link:
-#             raise HTTPException(
-#                 status_code=status.HTTP_404_NOT_FOUND, detail="Invalid link"
-#             )
-#         longUrl = link.longUrl
-#     await cache_set(redis, key, longUrl)
-
-#     return RedirectResponse(url=longUrl, status_code=status.HTTP_302_FOUND)
+    return RedirectResponse(url=longUrl, status_code=status.HTTP_302_FOUND)
